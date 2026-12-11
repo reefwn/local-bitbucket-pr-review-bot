@@ -491,6 +491,41 @@ _FORM_HTML = """<!doctype html>
     white-space: nowrap;
   }
 
+  .row-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .row-btn {
+    font-size: 11px;
+    font-weight: 650;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--text-dim);
+    box-shadow: none;
+    line-height: 1.2;
+  }
+
+  .row-btn:hover:not(:disabled) {
+    color: var(--accent);
+    filter: none;
+    transform: none;
+  }
+
+  .row-btn.danger:hover:not(:disabled) {
+    color: var(--err);
+  }
+
   .empty {
     color: var(--text-dim);
     font-size: 14px;
@@ -1080,13 +1115,20 @@ function renderLog(data) {
         : outcome === "approved"
         ? "&#10003;"
         : "?";
+      const retryBtn = outcome === "changes_requested"
+        ? `<button type="button" class="row-btn" data-action="retry-review" data-pr-url="${r.pr_url}">Retry</button>`
+        : "";
+      const metaActions = retryBtn ? `<span class="row-actions">${retryBtn}</span>` : "";
       return `
       <div class="${rowClass}">
         <span class="badge">${glyph}</span>
         <span class="path">
           <a href="${r.pr_url}" target="_blank" rel="noopener noreferrer">${repoAndPr(r.repo_slug, r.pr_id)}</a>
         </span>
-        <span class="time">${formatTime(r.reviewed_at)}</span>
+        <span class="row-meta">
+          <span class="time">${formatTime(r.reviewed_at)}</span>
+          ${metaActions}
+        </span>
       </div>
     `;
     }).join("");
@@ -1163,18 +1205,87 @@ function renderQueue(data) {
     const label = queueStatusLabel(item);
     const time = item.status === "running" ? "Now" : (item.finished_at ? formatTime(item.finished_at) : formatTime(item.enqueued_at));
     const err = item.error ? ` — ${item.error}` : "";
+    const failedActions = item.status === "failed"
+      ? `<span class="row-actions">`
+        + `<button type="button" class="row-btn" data-action="retry-queue" data-item-id="${item.id}">Retry</button>`
+        + `<button type="button" class="row-btn danger" data-action="delete-queue" data-item-id="${item.id}">Delete</button>`
+        + `</span>`
+      : "";
     return `
       <div class="${rowClass}">
         <span class="badge">${glyph}</span>
         <span class="path">
           <a href="${item.pr_url}" target="_blank" rel="noopener noreferrer">${repoAndPr(item.repo_slug, item.pr_id)}<span class="status-pill">${label}${err}</span></a>
         </span>
-        <span class="time">${time}</span>
+        <span class="row-meta">
+          <span class="time">${time}</span>
+          ${failedActions}
+        </span>
       </div>
     `;
   }).join("");
   return active;
 }
+
+async function retryQueueItem(itemId) {
+  const res = await apiFetch(`/reviews/queue/${encodeURIComponent(itemId)}/retry`, { method: "POST" });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.detail || "Could not retry review.");
+  }
+  await loadQueue();
+}
+
+async function deleteQueueItem(itemId) {
+  const res = await apiFetch(`/reviews/queue/${encodeURIComponent(itemId)}`, { method: "DELETE" });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.detail || "Could not delete failed review.");
+  }
+  await loadQueue();
+}
+
+async function retryReviewFromHistory(prUrl) {
+  await enqueueReviews({ pr_urls: [prUrl] });
+  setStatus("Queued for re-review.", "ok");
+  await loadQueue();
+}
+
+function bindRowActionClicks(container, handler) {
+  container.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-action]");
+    if (!btn || !container.contains(btn)) return;
+    event.preventDefault();
+    const action = btn.getAttribute("data-action");
+    btn.disabled = true;
+    try {
+      await handler(action, btn);
+    } catch (error) {
+      setStatus(error.message || "Action failed.", "err");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+bindRowActionClicks(queueLogEl, async (action, btn) => {
+  if (action === "retry-queue") {
+    await retryQueueItem(btn.getAttribute("data-item-id"));
+    setStatus("Queued for retry.", "ok");
+    return;
+  }
+  if (action === "delete-queue") {
+    await deleteQueueItem(btn.getAttribute("data-item-id"));
+    setStatus("Removed failed review.", "ok");
+    return;
+  }
+});
+
+bindRowActionClicks(logEl, async (action, btn) => {
+  if (action === "retry-review") {
+    await retryReviewFromHistory(btn.getAttribute("data-pr-url"));
+  }
+});
 
 async function loadQueue() {
   try {
@@ -1459,6 +1570,21 @@ def create_app(config: Config, client: BitbucketClient | None = None) -> FastAPI
             pr_urls=req.pr_urls,
             text=req.text,
         )
+
+    @app.post("/reviews/queue/{item_id}/retry")
+    async def retry_queued_review(item_id: str, request: Request) -> dict:
+        require_ui_role(request, config, "user")
+        item = await review_queue.retry_failed(item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Failed queue item not found.")
+        return {"item": item.to_dict()}
+
+    @app.delete("/reviews/queue/{item_id}")
+    async def delete_queued_review(item_id: str, request: Request) -> dict:
+        require_ui_role(request, config, "user")
+        if not await review_queue.delete_failed(item_id):
+            raise HTTPException(status_code=404, detail="Failed queue item not found.")
+        return {"deleted": True}
 
     return app
 

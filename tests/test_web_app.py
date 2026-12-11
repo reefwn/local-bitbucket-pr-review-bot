@@ -40,6 +40,9 @@ def test_index_serves_form_with_url_input_and_submit(tmp_path):
     assert "drop-zone" in resp.text
     assert "Queue reviews" in resp.text
     assert "<button" in resp.text
+    assert "data-action=\"retry-review\"" in resp.text
+    assert "data-action=\"retry-queue\"" in resp.text
+    assert "data-action=\"delete-queue\"" in resp.text
 
 
 def test_index_serves_admin_settings_view(tmp_path):
@@ -268,6 +271,41 @@ def test_enqueue_reviews_processes_queue_sequentially(tmp_path):
             assert len(queue) == 2
             assert all(i["status"] == "completed" for i in queue)
             assert mock_run_review.call_count == 2
+
+
+def test_queue_retry_and_delete_failed_item(tmp_path):
+    config = _config(tmp_path)
+    app = create_app(config, client=AsyncMock())
+    item_id = "fail-abc"
+    with TestClient(app) as client:
+        app.state.review_queue._items.append(_failed_item_for_web(item_id))
+
+        assert client.post("/reviews/queue/nope/retry").status_code == 404
+
+        retry = client.post(f"/reviews/queue/{item_id}/retry")
+        assert retry.status_code == 200
+        assert retry.json()["item"]["status"] == "pending"
+
+        app.state.review_queue._items[0].status = "failed"
+        delete = client.delete(f"/reviews/queue/{item_id}")
+        assert delete.status_code == 200
+        assert delete.json() == {"deleted": True}
+        assert client.get("/reviews/queue").json()["items"] == []
+
+
+def _failed_item_for_web(item_id: str):
+    from src.web.review_queue import QueueItem
+
+    return QueueItem(
+        id=item_id,
+        pr_url="https://bitbucket.org/my-ws/my-repo/pull-requests/5",
+        repo_slug="my-repo",
+        pr_id=5,
+        status="failed",
+        error="still broken",
+        enqueued_at="2026-09-04T00:00:00+00:00",
+        finished_at="2026-09-04T00:00:00+00:00",
+    )
 
 
 def test_enqueue_rejects_duplicate_active_items(tmp_path):

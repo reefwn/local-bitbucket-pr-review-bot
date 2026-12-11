@@ -92,6 +92,34 @@ class ReviewQueue:
         drop_ids = {i.id for i in finished[:to_drop]}
         self._items = [i for i in self._items if i.id not in drop_ids]
 
+    async def retry_failed(self, item_id: str) -> QueueItem | None:
+        """Re-queue a failed item. Returns None if the id is missing or not failed."""
+        async with self._lock:
+            for item in self._items:
+                if item.id != item_id:
+                    continue
+                if item.status != "failed":
+                    return None
+                item.status = "pending"
+                item.error = None
+                item.outcome = None
+                item.finished_at = None
+                self._wake.set()
+                return item
+        return None
+
+    async def delete_failed(self, item_id: str) -> bool:
+        """Remove a failed item from the queue. Returns False if missing or not failed."""
+        async with self._lock:
+            for index, item in enumerate(self._items):
+                if item.id != item_id:
+                    continue
+                if item.status != "failed":
+                    return False
+                del self._items[index]
+                return True
+        return False
+
     async def start_worker(self) -> None:
         if self._worker_task is not None:
             return
