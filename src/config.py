@@ -18,6 +18,11 @@ def _parse_excluded_repo_slugs() -> list[str]:
     return _parse_csv_env("EXCLUDED_REPO_SLUGS")
 
 
+def _parse_review_guidance_paths() -> list[str] | None:
+    paths = _parse_csv_env("REVIEW_GUIDANCE_PATHS")
+    return paths if paths else None
+
+
 def _env_str(name: str, default: str = "") -> str:
     return os.getenv(name, default).strip()
 
@@ -42,6 +47,9 @@ class Config:
     review_ui_admin_password: str = field(default_factory=lambda: _env_str("REVIEW_UI_ADMIN_PASSWORD"))
     review_ui_user_password: str = field(default_factory=lambda: _env_str("REVIEW_UI_USER_PASSWORD"))
     review_ui_session_key: str = field(default_factory=lambda: _env_str("REVIEW_UI_SESSION_KEY"))
+    review_guidance_root: str = os.getenv("REVIEW_GUIDANCE_ROOT", "/app")
+    review_guidance_paths: list[str] | None = field(default_factory=_parse_review_guidance_paths)
+    review_guidance_max_chars: int = int(os.getenv("REVIEW_GUIDANCE_MAX_CHARS", "48000"))
 
     @property
     def bitbucket_base_url(self) -> str:

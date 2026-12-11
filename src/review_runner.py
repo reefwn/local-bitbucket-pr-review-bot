@@ -31,9 +31,22 @@ DEFAULT_PROVIDER_ORDER = ("claude", "codex", "cursor", "kiro")
 DEFAULT_CURSOR_WORKSPACE = "/app"
 
 
-def build_prompt(repo_slug: str, pr_id: int, existing_comments: str) -> str:
+def build_prompt(
+    repo_slug: str,
+    pr_id: int,
+    existing_comments: str,
+    review_guidance: str = "",
+) -> str:
     """Build the headless review prompt for a single PR."""
     comments_section = existing_comments.strip() or "(none)"
+    guidance_section = review_guidance.strip()
+    guidance_block = ""
+    if guidance_section:
+        guidance_block = (
+            "Follow the bot's review guidance below when judging correctness, conventions, "
+            "and what counts as Critical vs Important. These rules apply to every PR review:\n\n"
+            f"{guidance_section}\n\n"
+        )
     return (
         f"Review pull request #{pr_id} in the '{repo_slug}' Bitbucket repository. "
         "Fetch its diff and existing comments using the available Bitbucket tools, "
@@ -61,6 +74,7 @@ def build_prompt(repo_slug: str, pr_id: int, existing_comments: str) -> str:
         "## Critical Issues (must fix)\n## Important Issues (should fix)\n"
         "## Suggestions (nice to have)\n## Strengths\n"
         "Use file:line references. Omit a section if it has nothing to report.\n\n"
+        f"{guidance_block}"
         f"Existing comments on this PR (do not repeat points already raised):\n{comments_section}"
     )
 
@@ -311,6 +325,7 @@ def run_review(
     provider_order: list[str] | tuple[str, ...] = DEFAULT_PROVIDER_ORDER,
     cursor_workspace: str = DEFAULT_CURSOR_WORKSPACE,
     cursor_model: str | None = None,
+    review_guidance: str = "",
 ) -> dict:
     """Run review providers in priority order, only falling back on quota exhaustion.
 
@@ -321,7 +336,7 @@ def run_review(
     other than an exhausted agent usage quota, or if the final configured fallback
     itself fails.
     """
-    prompt = build_prompt(repo_slug, pr_id, existing_comments)
+    prompt = build_prompt(repo_slug, pr_id, existing_comments, review_guidance)
     providers = _validated_provider_order(provider_order)
     for index, provider in enumerate(providers):
         result = _run_provider(

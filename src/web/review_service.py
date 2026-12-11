@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from src.bitbucket_client import BitbucketClient
 from src.config import Config
 from src.db import get_provider_order, mark_reviewed
+from src.review_guidance import load_review_guidance
 from src.review_runner import run_review
 
 
@@ -29,6 +30,11 @@ async def execute_review(
         f"/repositories/{config.bitbucket_workspace}/{repo_slug}/pullrequests/{pr_id}/comments"
     )
     comments_text = format_comments(comments_data)
+    review_guidance = load_review_guidance(
+        config.review_guidance_root,
+        config.review_guidance_paths,
+        config.review_guidance_max_chars,
+    )
     result = await asyncio.to_thread(
         run_review,
         repo_slug,
@@ -40,6 +46,7 @@ async def execute_review(
         get_provider_order(config.db_path),
         config.cursor_workspace,
         config.cursor_model or None,
+        review_guidance,
     )
     try:
         outcome = await client.get_review_outcome(repo_slug, pr_id)

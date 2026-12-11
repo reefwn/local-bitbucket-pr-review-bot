@@ -6,6 +6,7 @@ from src.bitbucket_client import BitbucketClient
 from src.bot.poller import filter_open, filter_recent, filter_unreviewed
 from src.config import Config
 from src.db import get_provider_order, init_db, mark_reviewed
+from src.review_guidance import load_review_guidance
 from src.review_runner import run_review, write_cursor_mcp_config, write_kiro_mcp_config, write_mcp_config
 
 logger = logging.getLogger(__name__)
@@ -54,6 +55,11 @@ async def _process_repo(config: Config, client: BitbucketClient, repo_slug: str,
                     f"/repositories/{config.bitbucket_workspace}/{repo_slug}/pullrequests/{pr['id']}/comments"
                 )
                 comments_text = _format_comments(comments_data)
+                review_guidance = load_review_guidance(
+                    config.review_guidance_root,
+                    config.review_guidance_paths,
+                    config.review_guidance_max_chars,
+                )
                 await asyncio.to_thread(
                     run_review,
                     repo_slug,
@@ -65,6 +71,7 @@ async def _process_repo(config: Config, client: BitbucketClient, repo_slug: str,
                     get_provider_order(config.db_path),
                     config.cursor_workspace,
                     config.cursor_model or None,
+                    review_guidance,
                 )
                 try:
                     outcome = await client.get_review_outcome(repo_slug, pr["id"])

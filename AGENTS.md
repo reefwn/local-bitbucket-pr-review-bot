@@ -37,6 +37,22 @@ and `run_review()` behavior in sync when adding or removing a provider.
 Never decline or close a pull request from the review path. A review must post
 one summary comment and then approve or request changes.
 
+## Review agent guidance (markdown)
+
+Every scheduled and manual review loads team-local markdown and injects it into
+the headless review prompt (all providers see the same text).
+
+- Create a **gitignored** `review-guidance/` directory (see
+  `docs/review-guidance.example.md`). By default **every `*.md` file** in that
+  tree is loaded (including subfolders), in sorted path order.
+- Docker Compose bind-mounts `./review-guidance` into `bot` and `web`; no image
+  rebuild needed when you edit rules.
+- To load only specific files, set `REVIEW_GUIDANCE_PATHS` (comma-separated,
+  relative to `REVIEW_GUIDANCE_ROOT`, default `/app`). Optional
+  `REVIEW_GUIDANCE_MAX_CHARS` (default `48000`) caps total size.
+
+Missing paths are skipped; path traversal outside the root is rejected.
+
 ## Commands
 
 ```bash
