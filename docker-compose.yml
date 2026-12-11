@@ -13,6 +13,7 @@ services:
     command: ["-m", "src.bot.main"]
     volumes:
       - reviewed-prs:/data
+      - ./review-guidance:/app/review-guidance
       - claude-auth:/root/.claude
       - codex-auth:/root/.codex
       - kiro-auth:/root/.kiro
@@ -33,6 +34,7 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - reviewed-prs:/data
+      - ./review-guidance:/app/review-guidance
       - claude-auth:/root/.claude
       - codex-auth:/root/.codex
       - kiro-auth:/root/.kiro
