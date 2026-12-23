@@ -1,5 +1,6 @@
 .env
-review-guidance/
+# Team rules live in review-guidance/ (tracked). Put private overrides here:
+review-guidance/local/
 __pycache__/
 *.pyc
 .pytest_cache/

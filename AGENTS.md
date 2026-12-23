@@ -42,9 +42,10 @@ one summary comment and then approve or request changes.
 Every scheduled and manual review loads team-local markdown and injects it into
 the headless review prompt (all providers see the same text).
 
-- Create a **gitignored** `review-guidance/` directory (see
+- Maintain team rules in **`review-guidance/`** (tracked in git; see
   `docs/review-guidance.example.md`). By default **every `*.md` file** in that
-  tree is loaded (including subfolders), in sorted path order.
+  tree is loaded (including subfolders), in sorted path order. Put private
+  overrides in `review-guidance/local/` (gitignored).
 - Docker Compose bind-mounts `./review-guidance` into `bot` and `web`; no image
   rebuild needed when you edit rules.
 - To load only specific files, set `REVIEW_GUIDANCE_PATHS` (comma-separated,
